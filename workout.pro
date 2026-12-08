@@ -17,11 +17,17 @@ DEFINES += QT_DEPRECATED_WARNINGS
 SOURCES += \
     src/main.cpp \
     src/mainwindow.cpp \
-    src/animatedheader.cpp
+    src/animatedheader.cpp \
+    src/workout.cpp \
+    src/workoutstore.cpp \
+    src/workoutdialog.cpp
 
 HEADERS += \
     src/mainwindow.h \
-    src/animatedheader.h
+    src/animatedheader.h \
+    src/workout.h \
+    src/workoutstore.h \
+    src/workoutdialog.h
 
 FORMS += \
     src/mainwindow.ui
@@ -41,3 +47,4 @@ ios {
 
 # Сборка всех артефактов в отдельную папку не требуется — qmake сам
 # кладёт их в build-директорию, выбранную в Qt Creator.
+INCLUDEPATH += src

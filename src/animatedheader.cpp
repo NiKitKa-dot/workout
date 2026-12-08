@@ -5,6 +5,11 @@
 #include <QPaintEvent>
 #include <QFont>
 
+AnimatedHeader::AnimatedHeader(QWidget *parent)
+    : AnimatedHeader(QObject::tr("Дневник тренировок"), parent)
+{
+}
+
 AnimatedHeader::AnimatedHeader(const QString &title, QWidget *parent)
     : QFrame(parent)
     , m_title(title)

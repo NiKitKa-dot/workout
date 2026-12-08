@@ -7,6 +7,7 @@
 
 QT_BEGIN_NAMESPACE
 class QPropertyAnimation;
+class QVariantAnimation;
 QT_END_NAMESPACE
 
 // ---------------------------------------------------------------------------
@@ -28,6 +29,7 @@ class AnimatedHeader : public QFrame
     Q_PROPERTY(qreal gradientOffset READ gradientOffset WRITE setGradientOffset)
 
 public:
+    explicit AnimatedHeader(QWidget *parent = nullptr);
     explicit AnimatedHeader(const QString &title, QWidget *parent = nullptr);
 
     qreal gradientOffset() const { return m_gradientOffset; }

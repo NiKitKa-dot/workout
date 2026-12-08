@@ -2,6 +2,7 @@
 #define MAINWINDOW_H
 
 #include <QMainWindow>
+#include "workoutstore.h"
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
@@ -25,6 +26,13 @@ public:
 private slots:
     void onTableClicked();   // «пульс» строки при выборе записи
 
+    // ----- CRUD + CSV ---------------------------------------------------
+    void addWorkout();
+    void editWorkout();
+    void deleteWorkout();
+    void exportCsv();
+    void refreshTable();     // перерисовка таблицы по сигналу modelChanged
+
 protected:
     void showEvent(QShowEvent *event) override;
 
@@ -32,8 +40,11 @@ private:
     void setupAdaptiveLayout(); // QSizePolicy + addStretch() + отступы/spacing
     void setupFadeInAnimation();
     void pulseRow(int row);
+    int  selectedRow() const;
+    bool saveStore();          // запись JSON на диск
 
     Ui::MainWindow *ui;
+    WorkoutStore m_store;      // модель данных (CRUD + CSV)
 
     // Плавное появление панели кнопок при старте приложения
     QPropertyAnimation *m_fadeAnim = nullptr;
