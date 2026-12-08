@@ -29,6 +29,7 @@ protected:
     void showEvent(QShowEvent *event) override;
 
 private:
+    void setupAdaptiveLayout(); // QSizePolicy + addStretch() + отступы/spacing
     void setupFadeInAnimation();
     void pulseRow(int row);
 

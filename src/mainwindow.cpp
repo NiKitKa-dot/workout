@@ -8,6 +8,9 @@
 #include <QTableWidget>
 #include <QPushButton>
 #include <QHBoxLayout>
+#include <QVBoxLayout>
+#include <QHeaderView>
+#include <QSizePolicy>
 #include <QBrush>
 #include <QColor>
 
@@ -26,6 +29,7 @@ MainWindow::MainWindow(QWidget *parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+    setupAdaptiveLayout();
     setupFadeInAnimation();
 
     connect(ui->tableWorkouts, &QTableWidget::cellClicked,
@@ -48,6 +52,50 @@ MainWindow::MainWindow(QWidget *parent)
 MainWindow::~MainWindow()
 {
     delete ui;
+}
+
+// ---------------------------------------------------------------------------
+// Адаптивная компоновка: QSizePolicy + пружины addStretch() + отступы
+// setContentsMargins()/setSpacing(). В .ui уже заданы базовые значения,
+// здесь они уточняются программно и добавляется «мобильное» поведение.
+// ---------------------------------------------------------------------------
+void MainWindow::setupAdaptiveLayout()
+{
+    // 1. Отступы и расстояния главного layout (единый источник правды — код)
+    QVBoxLayout *root = qobject_cast<QVBoxLayout *>(centralWidget()->layout());
+    if (!root)
+        return;
+    root->setContentsMargins(12, 12, 12, 12);
+    root->setSpacing(10);
+
+    // 2. Таблица — главный растягиваемый виджет: тянется по обеим осям
+    ui->tableWorkouts->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    ui->tableWorkouts->horizontalHeader()->setMinimumSectionSize(60);
+    ui->tableWorkouts->horizontalHeader()->setStretchLastSection(true);
+
+    // 3. Панель кнопок (QHBoxLayout из .ui): свои отступы/spacing и пружина.
+    //    Если к моменту вызова кнопки ещё в QHBoxLayout (.ui), добавляем
+    //    stretch-пружину в конец ряда. При последующем переносе в setupFadeInAnimation
+    //    она сохранится внутри layout.
+    for (int i = 0; i < root->count(); ++i) {
+        QHBoxLayout *btnRow = qobject_cast<QHBoxLayout *>(root->itemAt(i)->layout());
+        if (btnRow) {
+            btnRow->setContentsMargins(0, 0, 0, 0);
+            btnRow->setSpacing(8);
+            btnRow->addStretch(1); // пружина: свободное место — после кнопок
+            break;
+        }
+    }
+
+    // 4. Кнопки: Preferred по горизонтали (не растягиваются), Minimum — чтобы
+    //    текст не обрезался на узких экранах; фиксированная комфортная высота.
+    const QList<QPushButton *> buttons = {
+        ui->btnAdd, ui->btnEdit, ui->btnDelete, ui->btnExportCsv, ui->btnChart
+    };
+    for (QPushButton *b : buttons) {
+        b->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        b->setMinimumHeight(34);
+    }
 }
 
 void MainWindow::setButtonsOpacity(qreal v)
