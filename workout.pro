@@ -18,6 +18,8 @@ SOURCES += \
     src/main.cpp \
     src/mainwindow.cpp \
     src/animatedheader.cpp \
+    src/progresschartwidget.cpp \
+    src/toastnotification.cpp \
     src/workout.cpp \
     src/workoutstore.cpp \
     src/workoutdialog.cpp
@@ -25,6 +27,8 @@ SOURCES += \
 HEADERS += \
     src/mainwindow.h \
     src/animatedheader.h \
+    src/progresschartwidget.h \
+    src/toastnotification.h \
     src/workout.h \
     src/workoutstore.h \
     src/workoutdialog.h
