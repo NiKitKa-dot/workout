@@ -22,7 +22,8 @@ SOURCES += \
     src/toastnotification.cpp \
     src/workout.cpp \
     src/workoutstore.cpp \
-    src/workoutdialog.cpp
+    src/workoutdialog.cpp \
+
 
 HEADERS += \
     src/mainwindow.h \
@@ -52,3 +53,6 @@ ios {
 # Сборка всех артефактов в отдельную папку не требуется — qmake сам
 # кладёт их в build-директорию, выбранную в Qt Creator.
 INCLUDEPATH += src
+
+DISTFILES += \
+    Resources.java

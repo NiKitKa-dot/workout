@@ -3,7 +3,7 @@
 #include "workoutdialog.h"
 #include "progresschartwidget.h"
 #include "toastnotification.h"
-
+#include <QPainter>
 #include <QApplication>
 #include <QPropertyAnimation>
 #include <QGraphicsOpacityEffect>
@@ -28,6 +28,42 @@
 #include <QDialog>
 #include <QComboBox>
 #include <QSet>
+#include <QPixmap>
+
+static QIcon makeButtonIcon(const QString &type, const QColor &color)
+{
+    QPixmap pix(20, 20);
+    pix.fill(Qt::transparent);
+
+    QPainter p(&pix);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setPen(QPen(color, 2.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+
+    if (type == "add") {
+        p.drawLine(10, 4, 10, 16);
+        p.drawLine(4, 10, 16, 10);
+    } else if (type == "edit") {
+        p.drawLine(4, 16, 15, 5);
+        p.drawLine(13, 4, 16, 7);
+        p.drawLine(3, 17, 7, 16);
+    } else if (type == "delete") {
+        p.drawLine(4, 6, 16, 6);
+        p.drawRect(6, 6, 8, 10);
+        p.drawLine(8, 3, 12, 3);
+    } else if (type == "csv") {
+        p.drawLine(10, 3, 10, 13);
+        p.drawLine(6, 9, 10, 13);
+        p.drawLine(14, 9, 10, 13);
+        p.drawLine(4, 16, 16, 16);
+    } else if (type == "chart") {
+        p.drawLine(3, 15, 8, 10);
+        p.drawLine(8, 10, 12, 13);
+        p.drawLine(12, 13, 17, 5);
+    }
+    return QIcon(pix);
+}
+
+
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -38,6 +74,15 @@ MainWindow::MainWindow(QWidget *parent)
     setupFadeInAnimation();
 
     m_toast = new ToastNotification(this);
+
+
+    ui->btnAdd->setIcon(makeButtonIcon("add", Qt::white));
+    ui->btnEdit->setIcon(makeButtonIcon("edit", QColor(33, 150, 243)));
+    ui->btnDelete->setIcon(makeButtonIcon("delete", QColor(229, 57, 53)));
+    ui->btnExportCsv->setIcon(makeButtonIcon("csv", QColor(33, 150, 243)));
+    ui->btnChart->setIcon(makeButtonIcon("chart", QColor(0, 200, 83)));
+
+
 
     // Настройка внешнего вида таблицы
     ui->tableWorkouts->setAlternatingRowColors(true);
@@ -525,76 +570,77 @@ void MainWindow::applyTheme(Theme theme)
             color: #94a3b8;
         }
     )";
-
-    // Мужская тема: глубокий сине-чёрный
+    // Мужская тема: глубокий чёрный-зелёный
+    // Мужская тема: чёрно-зелёная
     const QString maleQss = R"(
         QMainWindow, QDialog {
-            background-color: #080d17;
-            color: #dce8ff;
+            background-color: #090d0b;
+            color: #d9f2e4;
         }
         QLabel {
-            color: #dce8ff;
+            color: #d9f2e4;
         }
         QTableWidget {
-            background-color: #0d1526;
-            alternate-background-color: #111c33;
-            border: 1px solid #1d325c;
+            background-color: #0e1411;
+            alternate-background-color: #131c17;
+            border: 1px solid #1e3a2b;
             border-radius: 10px;
-            gridline-color: #162647;
-            color: #e6f0ff;
-            selection-background-color: #1565c0;
+            gridline-color: #172b20;
+            color: #e6fff0;
+            selection-background-color: #00a843;
             selection-color: #ffffff;
             outline: 0;
         }
         QHeaderView::section {
-            background-color: #101b33;
-            color: #64b5f6;
+            background-color: #111a15;
+            color: #4ade80;
             font-weight: bold;
             padding: 8px;
             border: none;
-            border-bottom: 1px solid #1e3a6e;
+            border-bottom: 1px solid #1f422f;
         }
         QPushButton, QComboBox {
-            background-color: #101b33;
-            color: #dce8ff;
-            border: 1px solid #1f3b70;
+            background-color: #111a15;
+            color: #d9f2e4;
+            border: 1px solid #224733;
             border-radius: 8px;
             padding: 6px 12px;
             font-weight: 600;
         }
         QPushButton:hover, QComboBox:hover {
-            background-color: #16284d;
-            border-color: #2979ff;
+            background-color: #17291f;
+            border-color: #00c853;
         }
         QComboBox QAbstractItemView {
-            background-color: #101b33;
-            color: #dce8ff;
-            selection-background-color: #1565c0;
+            background-color: #111a15;
+            color: #d9f2e4;
+            selection-background-color: #00a843;
         }
         QPushButton#btnAdd {
-            background-color: #1565c0;
+            background-color: #00a843;
             color: #ffffff;
-            border: 1px solid #2979ff;
+            border: 1px solid #00e676;
         }
         QPushButton#btnAdd:hover {
-            background-color: #1e88e5;
+            background-color: #00c853;
         }
         QPushButton#btnDelete:hover {
-            background-color: #2b121c;
+            background-color: #2b1216;
             border-color: #ff1744;
             color: #ff8a80;
         }
         QLineEdit, QDateEdit, QTextEdit {
-            background-color: #0d1526;
-            color: #dce8ff;
-            border: 1px solid #1f3b70;
+            background-color: #0e1411;
+            color: #d9f2e4;
+            border: 1px solid #224733;
             border-radius: 8px;
             padding: 5px 8px;
         }
         QStatusBar {
-            color: #64b5f6;
+            color: #4ade80;
         }
     )";
+
 
     // Женская тема: нежно розово-белая
     const QString femaleQss = R"(
