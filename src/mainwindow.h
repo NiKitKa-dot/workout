@@ -1,22 +1,31 @@
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
+#include <QtGlobal>
 #include <QMainWindow>
 #include "workoutstore.h"
+#include "toastnotification.h"
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
 class QPropertyAnimation;
 class QGraphicsOpacityEffect;
+class QComboBox;
 QT_END_NAMESPACE
 
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
-    // Свойство для QPropertyAnimation: прозрачность панели кнопок (0..1)
     Q_PROPERTY(qreal buttonsOpacity READ buttonsOpacity WRITE setButtonsOpacity)
 
 public:
+    enum Theme {
+        LightTheme = 0,
+        DarkTheme = 1,
+        MaleTheme = 2,
+        FemaleTheme = 3
+    };
+
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
@@ -24,35 +33,37 @@ public:
     void setButtonsOpacity(qreal v);
 
 private slots:
-    void onTableClicked();   // «пульс» строки при выборе записи
-
-    // ----- CRUD + CSV ---------------------------------------------------
+    void onTableClicked();
     void addWorkout();
     void editWorkout();
     void deleteWorkout();
     void exportCsv();
-    void refreshTable();     // перерисовка таблицы по сигналу modelChanged
+    void refreshTable();
+    void onThemeChanged(int index);
 
 protected:
     void showEvent(QShowEvent *event) override;
 
 private:
-    void setupAdaptiveLayout(); // QSizePolicy + addStretch() + отступы/spacing
+    void setupAdaptiveLayout();
     void setupFadeInAnimation();
+    void applyTheme(Theme theme);
+    bool isDarkPalette() const;
     void pulseRow(int row);
     int  selectedRow() const;
-    bool saveStore();          // запись JSON на диск
+    bool saveStore();
 
     Ui::MainWindow *ui;
-    WorkoutStore m_store;      // модель данных (CRUD + CSV)
+    WorkoutStore m_store;
 
-    // Плавное появление панели кнопок при старте приложения
+    Theme m_currentTheme = LightTheme;
+    QComboBox *m_themeCombo = nullptr;
+    ToastNotification *m_toast = nullptr;
+
     QPropertyAnimation *m_fadeAnim = nullptr;
     QGraphicsOpacityEffect *m_fadeEffect = nullptr;
     qreal m_buttonsOpacity = 1.0;
 
-    // Подсветка выбранной строки таблицы (пошаговый эффект, где
-    // QTimer уместен по рекомендациям — плавность не критична)
     QTimer *m_pulseTimer = nullptr;
     int m_pulseStep = 0;
     int m_pulsedRow = -1;

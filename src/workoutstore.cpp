@@ -139,7 +139,6 @@ bool WorkoutStore::exportCsv(const QString &path, QString *errorOut) const
     }
 
     QTextStream ts(&f);
-    ts.setCodec("UTF-8");
     ts << QChar(0xFEFF);            // UTF-8 BOM — Excel корректно откроет кириллицу
     ts << QStringLiteral("Дата;Упражнение;Подход;Вес(кг);Повторы") << '\n';
 
@@ -179,7 +178,6 @@ bool WorkoutStore::importCsv(const QString &path, QString *errorOut)
         return false;
     }
     QTextStream ts(&f);
-    ts.setCodec("UTF-8");
     QString first = ts.readLine();
     if (!first.isEmpty()) {
         if (first.at(0) == QChar(0xFEFF))
