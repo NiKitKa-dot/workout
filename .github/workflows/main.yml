@@ -1,0 +1,53 @@
+name: Build Windows and Ubuntu
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-ubuntu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt6
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build qt6-base-dev
+      - name: Configure & Build
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - name: Package
+        run: |
+          mkdir -p dist-ubuntu
+          cp build/workout dist-ubuntu/
+          tar -czf workout-ubuntu.tar.gz -C dist-ubuntu .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workout-ubuntu
+          path: workout-ubuntu.tar.gz
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.7.2'
+          arch: 'win64_mingw'
+          modules: 'qtbase'
+      - name: Configure & Build
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - name: Deploy with windeployqt
+        run: |
+          mkdir dist-windows
+          copy build\workout.exe dist-windows\
+          windeployqt --release --no-translations dist-windows\workout.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workout-windows
+          path: dist-windows/
