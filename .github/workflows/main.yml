@@ -1,4 +1,4 @@
-name: Build Windows and Ubuntu
+name: Build All Platforms
 
 on:
   push:
@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
+  # 1. Ubuntu (Linux)
   build-ubuntu:
     runs-on: ubuntu-24.04
     steps:
@@ -28,6 +29,7 @@ jobs:
           name: workout-ubuntu
           path: workout-ubuntu.tar.gz
 
+  # 2. Windows (.exe)
   build-windows:
     runs-on: windows-latest
     steps:
@@ -51,3 +53,103 @@ jobs:
         with:
           name: workout-windows
           path: dist-windows/
+
+  # 3. Android (.apk)
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK 26
+        run: sdkmanager "ndk;26.1.10909125" "build-tools;34.0.0" "platforms;android-34"
+
+      - name: Install Qt6 for Android (arm64-v8a)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.7.2'
+          host: 'linux'
+          target: 'android'
+          arch: 'android_arm64_v8a'
+          modules: 'qtbase'
+
+      - name: Install Host Qt6 (нужен для утилит сборки Android)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.7.2'
+          host: 'linux'
+          target: 'desktop'
+          arch: 'linux_gcc_64'
+          modules: 'qtbase'
+          set-env: false
+
+      - name: Configure & Build APK
+        env:
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/26.1.10909125
+        run: |
+          ${{ env.Qt6_DIR }}/bin/qt-cmake -B build-android -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQT_HOST_PATH=${{ github.workspace }}/../Qt/6.7.2/gcc_64 \
+            -DANDROID_SDK_ROOT=$ANDROID_HOME \
+            -DANDROID_NDK_ROOT=$ANDROID_NDK_ROOT \
+            -DANDROID_ABI=arm64-v8a
+          cmake --build build-android
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: workout-android-apk
+          path: build-android/android-build/build/outputs/apk/**/*.apk
+
+  # 4. iOS (сборка для iOS / без подписи)
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt6 for iOS
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.7.2'
+          host: 'mac'
+          target: 'ios'
+          arch: 'ios'
+          modules: 'qtbase'
+
+      - name: Install Host Qt6 (macOS)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.7.2'
+          host: 'mac'
+          target: 'desktop'
+          arch: 'clang_64'
+          modules: 'qtbase'
+          set-env: false
+
+      - name: Configure & Build for iOS Simulator (без сертификата Apple)
+        run: |
+          ${{ env.Qt6_DIR }}/bin/qt-cmake -B build-ios -G Xcode \
+            -DQT_HOST_PATH=${{ github.workspace }}/../Qt/6.7.2/macos \
+            -DCMAKE_OSX_SYSROOT=iphonesimulator \
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
+          cmake --build build-ios --config Release -- -sdk iphonesimulator
+
+      - name: Package .app
+        run: |
+          mkdir -p dist-ios
+          cp -R build-ios/Release-iphonesimulator/*.app dist-ios/
+          zip -r workout-ios-simulator.zip dist-ios
+
+      - name: Upload iOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: workout-ios
+          path: workout-ios-simulator.zip
