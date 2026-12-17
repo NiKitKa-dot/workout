@@ -3,32 +3,46 @@
 #include "workoutdialog.h"
 #include "progresschartwidget.h"
 #include "toastnotification.h"
-#include <QPainter>
+
 #include <QApplication>
-#include <QPropertyAnimation>
-#include <QGraphicsOpacityEffect>
-#include <QShowEvent>
-#include <QTimer>
-#include <QTableWidget>
-#include <QPushButton>
-#include <QHBoxLayout>
-#include <QVBoxLayout>
-#include <QHeaderView>
-#include <QSizePolicy>
 #include <QBrush>
 #include <QColor>
-#include <QFileDialog>
-#include <QMessageBox>
-#include <QDesktopServices>
-#include <QUrl>
-#include <QFileInfo>
-#include <QStandardPaths>
-#include <QDir>
-#include <QRegularExpression>
-#include <QDialog>
 #include <QComboBox>
-#include <QSet>
+#include <QDesktopServices>
+#include <QDialog>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFutureWatcher>
+#include <QGraphicsOpacityEffect>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLineEdit>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QPainter>
 #include <QPixmap>
+#include <QProgressBar>
+#include <QPropertyAnimation>
+#include <QPushButton>
+#include <QRandomGenerator>
+#include <QRegularExpression>
+#include <QSet>
+#include <QSettings>
+#include <QShortcut>
+#include <QShowEvent>
+#include <QSizePolicy>
+#include <QStandardPaths>
+#include <QTableWidget>
+#include <QTimer>
+#include <QToolBar>
+#include <QUrl>
+#include <QVBoxLayout>
+#include <QtConcurrent>
 
 static QIcon makeButtonIcon(const QString &type, const QColor &color)
 {
@@ -63,8 +77,6 @@ static QIcon makeButtonIcon(const QString &type, const QColor &color)
     return QIcon(pix);
 }
 
-
-
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
@@ -75,22 +87,28 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_toast = new ToastNotification(this);
 
-
     ui->btnAdd->setIcon(makeButtonIcon("add", Qt::white));
     ui->btnEdit->setIcon(makeButtonIcon("edit", QColor(33, 150, 243)));
     ui->btnDelete->setIcon(makeButtonIcon("delete", QColor(229, 57, 53)));
     ui->btnExportCsv->setIcon(makeButtonIcon("csv", QColor(33, 150, 243)));
     ui->btnChart->setIcon(makeButtonIcon("chart", QColor(0, 200, 83)));
 
-
-
-    // Настройка внешнего вида таблицы
+    // Настройка внешнего вида и ровных пропорций колонок таблицы
     ui->tableWorkouts->setAlternatingRowColors(true);
     ui->tableWorkouts->verticalHeader()->setVisible(false);
+
+    QHeaderView *hh = ui->tableWorkouts->horizontalHeader();
+    hh->setStretchLastSection(false);
+    hh->setSectionResizeMode(0, QHeaderView::ResizeToContents); // Дата
+    hh->setSectionResizeMode(1, QHeaderView::Stretch);          // Упражнения — тянется
+    hh->setSectionResizeMode(2, QHeaderView::ResizeToContents); // Подходы
+    hh->setSectionResizeMode(3, QHeaderView::ResizeToContents); // Вес
 
     // Выпадающий список выбора темы
     m_themeCombo = new QComboBox(this);
     m_themeCombo->setMinimumHeight(34);
+    m_themeCombo->setMinimumWidth(145);
+    m_themeCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     m_themeCombo->addItem(tr("☀️ Светлая"), LightTheme);
     m_themeCombo->addItem(tr("🌙 Тёмная"), DarkTheme);
     m_themeCombo->addItem(tr("💪 Мужская"), MaleTheme);
@@ -102,8 +120,117 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_themeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &MainWindow::onThemeChanged);
 
-    // Применяем светлую тему по умолчанию
-    applyTheme(LightTheme);
+    // Загружаем сохранённые настройки (геометрия окна и тема)
+    QSettings settings("WorkoutDiary", "WorkoutApp");
+    restoreGeometry(settings.value("window/geometry").toByteArray());
+    int savedTheme = settings.value("ui/theme", LightTheme).toInt();
+    m_themeCombo->setCurrentIndex(savedTheme);
+    applyTheme(static_cast<Theme>(savedTheme));
+
+    // Панель над таблицей: Поиск + кнопка «Узнать тренировочный вайб»
+    QLineEdit *searchEdit = new QLineEdit(this);
+    searchEdit->setPlaceholderText(tr("Поиск по упражнению или дате (Ctrl+F)..."));
+    searchEdit->setMinimumHeight(34);
+
+    QPushButton *btnVibe = new QPushButton(tr("🎲 Узнать тренировочный вайб"), this);
+    btnVibe->setObjectName("btnVibe");
+    btnVibe->setMinimumHeight(34);
+    connect(btnVibe, &QPushButton::clicked, this, &MainWindow::showWorkoutVibe);
+
+    QHBoxLayout *topBar = new QHBoxLayout;
+    topBar->setContentsMargins(0, 0, 0, 0);
+    topBar->setSpacing(8);
+    topBar->addWidget(searchEdit, 1);
+    topBar->addWidget(btnVibe);
+
+    if (QVBoxLayout *root = qobject_cast<QVBoxLayout *>(centralWidget()->layout())) {
+        root->insertLayout(1, topBar);
+    }
+
+    connect(searchEdit, &QLineEdit::textChanged, this, [this](const QString &query) {
+        const QString q = query.trimmed().toLower();
+        for (int r = 0; r < ui->tableWorkouts->rowCount(); ++r) {
+            bool match = q.isEmpty();
+            for (int c = 0; c < ui->tableWorkouts->columnCount() && !match; ++c) {
+                if (auto *it = ui->tableWorkouts->item(r, c))
+                    match = it->text().toLower().contains(q);
+            }
+            ui->tableWorkouts->setRowHidden(r, !match);
+        }
+    });
+
+    // Горячие клавиши
+    connect(new QShortcut(QKeySequence("Ctrl+N"), this), &QShortcut::activated, this, &MainWindow::addWorkout);
+    connect(new QShortcut(QKeySequence("Ctrl+D"), this), &QShortcut::activated, this, &MainWindow::deleteWorkout);
+    connect(new QShortcut(QKeySequence("Ctrl+S"), this), &QShortcut::activated, this, &MainWindow::exportCsv);
+    connect(new QShortcut(QKeySequence("Ctrl+F"), this), &QShortcut::activated, searchEdit, [searchEdit]() {
+        searchEdit->setFocus();
+        searchEdit->selectAll();
+    });
+
+    // Главное меню (QMenuBar)
+    QMenu *fileMenu = menuBar()->addMenu(tr("Файл"));
+    fileMenu->addAction(tr("Экспорт CSV"), QKeySequence("Ctrl+S"), this, &MainWindow::exportCsv);
+    fileMenu->addAction(tr("Импорт CSV (в фоне)"), this, [this]() {
+        QString path = QFileDialog::getOpenFileName(this, tr("Импорт CSV"), QString(), "CSV (*.csv)");
+        if (path.isEmpty())
+            return;
+
+        QProgressBar *bar = new QProgressBar(this);
+        bar->setRange(0, 0);
+        statusBar()->addPermanentWidget(bar);
+
+        auto *watcher = new QFutureWatcher<bool>(this);
+        connect(watcher, &QFutureWatcher<bool>::finished, this, [this, watcher, bar]() {
+            bool ok = watcher->result();
+            statusBar()->removeWidget(bar);
+            bar->deleteLater();
+            watcher->deleteLater();
+            if (ok) {
+                saveStore();
+                if (m_toast)
+                    m_toast->showMessage(tr("CSV импортирован"));
+            } else {
+                QMessageBox::warning(this, tr("Ошибка"), tr("Не удалось импортировать файл."));
+            }
+        });
+        watcher->setFuture(QtConcurrent::run([this, path]() {
+            return m_store.importCsv(path);
+        }));
+    });
+    fileMenu->addSeparator();
+    fileMenu->addAction(tr("Выход"), this, &QWidget::close);
+
+    QMenu *editMenu = menuBar()->addMenu(tr("Правка"));
+    editMenu->addAction(tr("Добавить тренировку"), QKeySequence("Ctrl+N"), this, &MainWindow::addWorkout);
+    editMenu->addAction(tr("Редактировать"), this, &MainWindow::editWorkout);
+    editMenu->addAction(tr("Удалить"), QKeySequence("Ctrl+D"), this, &MainWindow::deleteWorkout);
+
+    QMenu *toolsMenu = menuBar()->addMenu(tr("Инструменты"));
+    toolsMenu->addAction(tr("Погода для тренировки (API)"), this, [this]() {
+        auto *nam = new QNetworkAccessManager(this);
+        QUrl url("https://api.open-meteo.com/v1/forecast?latitude=55.75&longitude=37.62&current_weather=true");
+        QNetworkReply *reply = nam->get(QNetworkRequest(url));
+        connect(reply, &QNetworkReply::finished, this, [this, reply, nam]() {
+            if (reply->error() == QNetworkReply::NoError) {
+                QJsonObject root = QJsonDocument::fromJson(reply->readAll()).object();
+                QJsonObject weather = root.value("current_weather").toObject();
+                double temp = weather.value("temperature").toDouble();
+                double wind = weather.value("windspeed").toDouble();
+                QMessageBox msg(this);
+                msg.setWindowTitle(tr("Погода сейчас"));
+                msg.setText(tr("Температура: %1 °C\nВетер: %2 км/ч").arg(temp).arg(wind));
+                msg.setIcon(QMessageBox::Information);
+                msg.setStandardButtons(QMessageBox::Ok);
+                msg.setMinimumWidth(300);
+                msg.exec();
+            } else {
+                QMessageBox::warning(this, tr("Ошибка сети"), reply->errorString());
+            }
+            reply->deleteLater();
+            nam->deleteLater();
+        });
+    });
 
     connect(ui->tableWorkouts, &QTableWidget::cellClicked,
             this, &MainWindow::onTableClicked);
@@ -163,6 +290,9 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
+    QSettings settings("WorkoutDiary", "WorkoutApp");
+    settings.setValue("window/geometry", saveGeometry());
+    settings.setValue("ui/theme", static_cast<int>(m_currentTheme));
     delete ui;
 }
 
@@ -176,7 +306,6 @@ void MainWindow::setupAdaptiveLayout()
 
     ui->tableWorkouts->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     ui->tableWorkouts->horizontalHeader()->setMinimumSectionSize(60);
-    ui->tableWorkouts->horizontalHeader()->setStretchLastSection(true);
 
     for (int i = 0; i < root->count(); ++i) {
         QHBoxLayout *btnRow = qobject_cast<QHBoxLayout *>(root->itemAt(i)->layout());
@@ -269,7 +398,8 @@ void MainWindow::pulseRow(int row)
             }
             for (int c = 0; c < cols; ++c) {
                 QTableWidgetItem *it = t->item(m_pulsedRow, c);
-                if (!it) continue;
+                if (!it)
+                    continue;
                 if (color == QColor(Qt::transparent))
                     it->setBackground(QBrush());
                 else
@@ -427,6 +557,38 @@ void MainWindow::exportCsv()
                                  .arg(rows).arg(QDir::toNativeSeparators(path)));
 }
 
+void MainWindow::showWorkoutVibe()
+{
+    static const QStringList motivation = {
+        tr("«Твоё тело может всё. Главное — убедить в этом свой разум!»"),
+        tr("«Лучшая тренировка — та, которая всё-таки состоялась.»"),
+        tr("«Не жди идеального момента. Бери гантели и создавай его!»"),
+        tr("«Через час ты будешь гордиться собой. Просто начни!»"),
+        tr("«Дисциплина побеждает мотивацию. Сегодня твой день!»")
+    };
+
+    static const QStringList excuses = {
+        tr("«Сегодня ретроградный Меркурий — мышцы лучше не тревожить.»"),
+        tr("«Диван сам себя не прижмёт. Ответственная работа на сегодня!»"),
+        tr("«Кровать сказала, что скучает. Разве можно ей отказать?»"),
+        tr("«Один день отдыха — это восстановление. А два — уже стратегия!»"),
+        tr("«Вдруг на улице ветер? Лучше поберечь здоровье дома с чаем.»")
+    };
+
+    const bool goTrain = QRandomGenerator::global()->bounded(2) == 0;
+    const QString text = goTrain
+                             ? motivation.at(QRandomGenerator::global()->bounded(motivation.size()))
+                             : excuses.at(QRandomGenerator::global()->bounded(excuses.size()));
+
+    QMessageBox msg(this);
+    msg.setWindowTitle(goTrain ? tr("🔥 Вайб: ИДЁМ В ЗАЛ!") : tr("😴 Вайб: СЕГОДНЯ ОТДЫХ"));
+    msg.setText(text);
+    msg.setIcon(goTrain ? QMessageBox::Information : QMessageBox::Question);
+    msg.setStandardButtons(QMessageBox::Ok);
+    msg.setMinimumWidth(360);
+    msg.exec();
+}
+
 bool MainWindow::isDarkPalette() const
 {
     return m_currentTheme == DarkTheme || m_currentTheme == MaleTheme;
@@ -570,7 +732,7 @@ void MainWindow::applyTheme(Theme theme)
             color: #94a3b8;
         }
     )";
-    // Мужская тема: глубокий чёрный-зелёный
+
     // Мужская тема: чёрно-зелёная
     const QString maleQss = R"(
         QMainWindow, QDialog {
@@ -640,7 +802,6 @@ void MainWindow::applyTheme(Theme theme)
             color: #4ade80;
         }
     )";
-
 
     // Женская тема: нежно розово-белая
     const QString femaleQss = R"(
@@ -713,19 +874,58 @@ void MainWindow::applyTheme(Theme theme)
         }
     )";
 
+    // Обновляем цвета шапки AnimatedHeader и иконки кнопок под тему
+    QColor iconColor;
+    QColor deleteIconColor(229, 57, 53);
+
     switch (theme) {
     case DarkTheme:
-        qApp->setStyleSheet(darkQss);
+        ui->header->setColors(QColor(30, 58, 95), QColor(33, 150, 243));
+        iconColor = QColor(144, 202, 249);
+        qApp->setStyleSheet(darkQss + R"(
+            QMenuBar, QMenu { background-color: #16181d; color: #e2e8f0; }
+            QMenuBar::item:selected, QMenu::item:selected { background-color: #1e3a5f; }
+            QComboBox::drop-down { border: none; width: 22px; }
+        )");
         break;
+
     case MaleTheme:
-        qApp->setStyleSheet(maleQss);
+        ui->header->setColors(QColor(0, 120, 48), QColor(0, 200, 83));
+        iconColor = QColor(74, 222, 128);
+        qApp->setStyleSheet(maleQss + R"(
+            QMenuBar, QMenu { background-color: #090d0b; color: #d9f2e4; }
+            QMenuBar::item:selected, QMenu::item:selected { background-color: #00a843; color: #ffffff; }
+            QComboBox::drop-down { border: none; width: 22px; }
+        )");
         break;
+
     case FemaleTheme:
-        qApp->setStyleSheet(femaleQss);
+        ui->header->setColors(QColor(236, 64, 122), QColor(244, 143, 177));
+        iconColor = QColor(216, 27, 96);
+        deleteIconColor = QColor(194, 24, 91);
+        qApp->setStyleSheet(femaleQss + R"(
+            QMenuBar, QMenu { background-color: #fff6f9; color: #4a2535; }
+            QMenuBar::item:selected, QMenu::item:selected { background-color: #fce4ec; color: #880e4f; }
+            QComboBox::drop-down { border: none; width: 22px; }
+        )");
         break;
+
     case LightTheme:
     default:
-        qApp->setStyleSheet(lightQss);
+        ui->header->setColors(QColor(33, 150, 243), QColor(0, 200, 83));
+        iconColor = QColor(33, 150, 243);
+        qApp->setStyleSheet(lightQss + R"(
+            QMenuBar, QMenu { background-color: #f4f6fa; color: #1e2430; }
+            QMenuBar::item:selected, QMenu::item:selected { background-color: #e3f2fd; }
+            QComboBox::drop-down { border: none; width: 22px; }
+        )");
         break;
     }
+
+    ui->btnAdd->setIcon(makeButtonIcon("add", Qt::white));
+    ui->btnEdit->setIcon(makeButtonIcon("edit", iconColor));
+    ui->btnDelete->setIcon(makeButtonIcon("delete", deleteIconColor));
+    ui->btnExportCsv->setIcon(makeButtonIcon("csv", iconColor));
+    ui->btnChart->setIcon(makeButtonIcon("chart", theme == FemaleTheme ? QColor(236, 64, 122) : QColor(0, 200, 83)));
+
 }

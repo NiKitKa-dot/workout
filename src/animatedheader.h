@@ -34,7 +34,7 @@ public:
 
     qreal gradientOffset() const { return m_gradientOffset; }
     void setGradientOffset(qreal offset);
-
+    void setColors(const QColor &start, const QColor &end);
     void setAnimated(bool on);
 
 protected:

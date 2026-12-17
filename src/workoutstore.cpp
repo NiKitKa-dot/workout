@@ -1,5 +1,7 @@
 #include "workoutstore.h"
-
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QSqlError>
 #include <QCoreApplication>
 #include <QStandardPaths>
 #include <QDir>
@@ -14,6 +16,68 @@
 WorkoutStore::WorkoutStore(QObject *parent)
     : QObject(parent)
 {
+}
+bool WorkoutStore::initSqlite()
+{
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(dir);
+
+    QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE");
+    db.setDatabaseName(dir + "/workouts.db");
+    if (!db.open()) {
+        qWarning() << "Ошибка открытия SQLite:" << db.lastError().text();
+        return false;
+    }
+
+    QSqlQuery q;
+    return q.exec(R"(
+        CREATE TABLE IF NOT EXISTS workouts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            date TEXT NOT NULL,
+            exercise TEXT NOT NULL,
+            sets_text TEXT NOT NULL
+        )
+    )");
+}
+
+bool WorkoutStore::loadFromSqlite()
+{
+    if (!QSqlDatabase::database().isOpen() && !initSqlite())
+        return false;
+
+    m_items.clear();
+    QSqlQuery q("SELECT date, exercise, sets_text FROM workouts ORDER BY date ASC");
+    while (q.next()) {
+        Workout w;
+        w.date = QDate::fromString(q.value(0).toString(), Qt::ISODate);
+        w.exercise = q.value(1).toString();
+        const QString setsStr = q.value(2).toString();
+        if (!setsStr.isEmpty())
+            w.sets = setsStr.split('|', Qt::SkipEmptyParts);
+        m_items.append(w);
+    }
+    emit modelChanged();
+    return true;
+}
+
+bool WorkoutStore::saveToSqlite() const
+{
+    if (!QSqlDatabase::database().isOpen())
+        return false;
+
+    QSqlDatabase db = QSqlDatabase::database();
+    db.transaction();
+    QSqlQuery q;
+    q.exec("DELETE FROM workouts");
+
+    q.prepare("INSERT INTO workouts (date, exercise, sets_text) VALUES (?, ?, ?)");
+    for (const Workout &w : m_items) {
+        q.addBindValue(w.date.toString(Qt::ISODate));
+        q.addBindValue(w.exercise);
+        q.addBindValue(w.sets.join('|'));
+        q.exec();
+    }
+    return db.commit();
 }
 
 // ---------------------------------------------------------------------------

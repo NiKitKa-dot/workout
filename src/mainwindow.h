@@ -33,6 +33,7 @@ public:
     void setButtonsOpacity(qreal v);
 
 private slots:
+    void showWorkoutVibe();
     void onTableClicked();
     void addWorkout();
     void editWorkout();

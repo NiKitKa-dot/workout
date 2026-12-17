@@ -4,10 +4,10 @@
 # Кроссплатформенность: Desktop (Win/Linux/macOS) + Android/iOS
 # ---------------------------------------------------------------
 
-QT += core gui widgets
+QT += core gui widgets sql network concurrent
 
 # Qt5 по умолчанию; при Qt6-сборке достаточно поменять на c++17 и убрать лишнее
-CONFIG += c++14
+CONFIG += c++17
 
 TARGET = workout
 TEMPLATE = app
@@ -55,4 +55,5 @@ ios {
 INCLUDEPATH += src
 
 DISTFILES += \
+    CMakeLists.txt \
     Resources.java

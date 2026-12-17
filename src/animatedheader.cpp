@@ -36,6 +36,14 @@ void AnimatedHeader::setAnimated(bool on)
         m_offsetAnim->stop();
 }
 
+void AnimatedHeader::setColors(const QColor &start, const QColor &end)
+{
+    m_colorStart = start;
+    m_colorEnd = end;
+    update();
+}
+
+
 void AnimatedHeader::startAnimation()
 {
     if (m_offsetAnim)

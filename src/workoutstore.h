@@ -13,6 +13,13 @@ class WorkoutStore : public QObject
 public:
     explicit WorkoutStore(QObject *parent = nullptr);
 
+
+
+    bool initSqlite();
+    bool loadFromSqlite();
+    bool saveToSqlite() const;
+
+
     // ----- C/R/U/D -----------------------------------------------------
     void add(const Workout &w);                       // Create
     bool update(int index, const Workout &w);         // Update
