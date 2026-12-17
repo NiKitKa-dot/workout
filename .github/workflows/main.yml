@@ -29,7 +29,7 @@ jobs:
           name: workout-ubuntu
           path: workout-ubuntu.tar.gz
 
-  # 2. Windows (.exe)
+    # 2. Windows (.exe)
   build-windows:
     runs-on: windows-latest
     steps:
@@ -43,9 +43,11 @@ jobs:
           version: '6.7.2'
           arch: 'win64_mingw'
           install-deps: 'false'
+          setup-python: 'false'
+          tools: 'tools_mingw1120'
       - name: Configure & Build
         run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=mingw32-g++
           cmake --build build
       - name: Deploy with windeployqt
         shell: cmd
@@ -57,6 +59,7 @@ jobs:
         with:
           name: workout-windows
           path: dist-windows/
+
 
   # 3. Android (.apk)
   build-android:
