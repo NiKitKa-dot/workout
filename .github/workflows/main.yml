@@ -28,34 +28,37 @@ jobs:
         with:
           name: workout-ubuntu
           path: workout-ubuntu.tar.gz
-
-  # 2. Windows (.exe) через MSVC 2022
+  # 2. Windows (.exe) через MSYS2 / MinGW64
   build-windows:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+
+      - name: Setup MSYS2 & Qt6
+        uses: msys2/setup-msys2@v2
         with:
-          python-version: '3.12'
-      - name: Setup MSVC Developer Command Prompt
-        uses: ilammy/msvc-dev-cmd@v1
-      - name: Install Qt6 (MSVC 2022)
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.7.2'
-          arch: 'win64_msvc2022_64'
-          install-deps: 'false'
-          setup-python: 'false'
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-qt6-base
+
       - name: Configure & Build
         run: |
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build
+
       - name: Deploy with windeployqt
-        shell: cmd
         run: |
-          mkdir dist-windows
-          copy build\workout.exe dist-windows\
-          windeployqt --release --no-translations dist-windows\workout.exe
+          mkdir -p dist-windows
+          cp build/workout.exe dist-windows/
+          windeployqt --release --no-translations dist-windows/workout.exe
+
       - uses: actions/upload-artifact@v4
         with:
           name: workout-windows
