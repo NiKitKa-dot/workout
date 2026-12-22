@@ -38,3 +38,24 @@ target_link_libraries(workout PRIVATE
     Qt6::Network
     Qt6::Concurrent
 )
+# Unit-тесты (Qt Test)
+find_package(Qt6 COMPONENTS Test)
+if(Qt6Test_FOUND)
+    enable_testing()
+    qt_add_executable(tst_workout
+        tests/tst_workout.cpp
+        src/workout.cpp
+        src/workout.h
+        src/workoutstore.cpp
+        src/workoutstore.h
+    )
+    target_include_directories(tst_workout PRIVATE src)
+    target_link_libraries(tst_workout PRIVATE
+        Qt6::Core
+        Qt6::Sql
+        Qt6::Test
+    )
+    add_test(NAME tst_workout COMMAND tst_workout)
+endif()
+
+

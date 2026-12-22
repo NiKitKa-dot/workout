@@ -159,14 +159,14 @@ MainWindow::MainWindow(QWidget *parent)
         }
     });
 
-    // Горячие клавиши
-    connect(new QShortcut(QKeySequence("Ctrl+N"), this), &QShortcut::activated, this, &MainWindow::addWorkout);
-    connect(new QShortcut(QKeySequence("Ctrl+D"), this), &QShortcut::activated, this, &MainWindow::deleteWorkout);
-    connect(new QShortcut(QKeySequence("Ctrl+S"), this), &QShortcut::activated, this, &MainWindow::exportCsv);
-    connect(new QShortcut(QKeySequence("Ctrl+F"), this), &QShortcut::activated, searchEdit, [searchEdit]() {
+    // Горячая клавиша для поиска (остальные N, D, S уже заданы в меню QMenu!)
+    auto *shortcutF = new QShortcut(QKeySequence("Ctrl+F"), this);
+    shortcutF->setContext(Qt::ApplicationShortcut);
+    connect(shortcutF, &QShortcut::activated, searchEdit, [searchEdit]() {
         searchEdit->setFocus();
         searchEdit->selectAll();
     });
+
 
     // Главное меню (QMenuBar)
     QMenu *fileMenu = menuBar()->addMenu(tr("Файл"));
