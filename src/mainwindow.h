@@ -5,6 +5,7 @@
 #include <QMainWindow>
 #include "workoutstore.h"
 #include "toastnotification.h"
+#include <QLineEdit>
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
@@ -41,6 +42,8 @@ private slots:
     void exportCsv();
     void refreshTable();
     void onThemeChanged(int index);
+    void applyFilters();
+    void updateExerciseFilter();
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -60,6 +63,10 @@ private:
     Theme m_currentTheme = LightTheme;
     QComboBox *m_themeCombo = nullptr;
     ToastNotification *m_toast = nullptr;
+    QLineEdit *m_searchEdit = nullptr;
+    QComboBox *m_exerciseFilter = nullptr;
+    QComboBox *m_dateFilter = nullptr;
+
 
     QPropertyAnimation *m_fadeAnim = nullptr;
     QGraphicsOpacityEffect *m_fadeEffect = nullptr;

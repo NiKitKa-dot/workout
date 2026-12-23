@@ -8,6 +8,7 @@
 #include <QBrush>
 #include <QColor>
 #include <QComboBox>
+#include <QDate>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
@@ -77,6 +78,32 @@ static QIcon makeButtonIcon(const QString &type, const QColor &color)
     return QIcon(pix);
 }
 
+// Позволяет сортировать даты и числа (вес, подходы) по значению, а не как текст
+class SortableTableItem : public QTableWidgetItem
+{
+public:
+    SortableTableItem(const QString &text, const QVariant &sortKey)
+        : QTableWidgetItem(text)
+    {
+        setData(Qt::UserRole, sortKey);
+    }
+
+    bool operator<(const QTableWidgetItem &other) const override
+    {
+        const QVariant a = data(Qt::UserRole);
+        const QVariant b = other.data(Qt::UserRole);
+        if (a.isValid() && b.isValid() && a.typeId() == b.typeId()) {
+            if (a.typeId() == QMetaType::QDate)
+                return a.toDate() < b.toDate();
+            if (a.typeId() == QMetaType::Double)
+                return a.toDouble() < b.toDouble();
+            if (a.typeId() == QMetaType::Int)
+                return a.toInt() < b.toInt();
+        }
+        return QTableWidgetItem::operator<(other);
+    }
+};
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
@@ -104,6 +131,10 @@ MainWindow::MainWindow(QWidget *parent)
     hh->setSectionResizeMode(2, QHeaderView::ResizeToContents); // Подходы
     hh->setSectionResizeMode(3, QHeaderView::ResizeToContents); // Вес
 
+    // Включаем сортировку по клику на заголовок столбца
+    ui->tableWorkouts->setSortingEnabled(true);
+    ui->tableWorkouts->horizontalHeader()->setSortIndicatorShown(true);
+
     // Выпадающий список выбора темы
     m_themeCombo = new QComboBox(this);
     m_themeCombo->setMinimumHeight(34);
@@ -127,10 +158,25 @@ MainWindow::MainWindow(QWidget *parent)
     m_themeCombo->setCurrentIndex(savedTheme);
     applyTheme(static_cast<Theme>(savedTheme));
 
-    // Панель над таблицей: Поиск + кнопка «Узнать тренировочный вайб»
-    QLineEdit *searchEdit = new QLineEdit(this);
-    searchEdit->setPlaceholderText(tr("Поиск по упражнению или дате (Ctrl+F)..."));
-    searchEdit->setMinimumHeight(34);
+    // Панель над таблицей: Поиск + фильтр по упражнению + фильтр по дате + Сброс + Вайб
+    m_searchEdit = new QLineEdit(this);
+    m_searchEdit->setPlaceholderText(tr("Поиск (Ctrl+F)..."));
+    m_searchEdit->setMinimumHeight(34);
+
+    m_exerciseFilter = new QComboBox(this);
+    m_exerciseFilter->setMinimumHeight(34);
+    m_exerciseFilter->setMinimumWidth(140);
+    m_exerciseFilter->addItem(tr("Все упражнения"), QString());
+
+    m_dateFilter = new QComboBox(this);
+    m_dateFilter->setMinimumHeight(34);
+    m_dateFilter->addItem(tr("Все даты"), 0);
+    m_dateFilter->addItem(tr("Сегодня"), 1);
+    m_dateFilter->addItem(tr("За 7 дней"), 7);
+    m_dateFilter->addItem(tr("За 30 дней"), 30);
+
+    QPushButton *btnReset = new QPushButton(tr("Сброс"), this);
+    btnReset->setMinimumHeight(34);
 
     QPushButton *btnVibe = new QPushButton(tr("🎲 Узнать тренировочный вайб"), this);
     btnVibe->setObjectName("btnVibe");
@@ -140,33 +186,35 @@ MainWindow::MainWindow(QWidget *parent)
     QHBoxLayout *topBar = new QHBoxLayout;
     topBar->setContentsMargins(0, 0, 0, 0);
     topBar->setSpacing(8);
-    topBar->addWidget(searchEdit, 1);
+    topBar->addWidget(m_searchEdit, 1);
+    topBar->addWidget(m_exerciseFilter);
+    topBar->addWidget(m_dateFilter);
+    topBar->addWidget(btnReset);
     topBar->addWidget(btnVibe);
 
     if (QVBoxLayout *root = qobject_cast<QVBoxLayout *>(centralWidget()->layout())) {
         root->insertLayout(1, topBar);
     }
 
-    connect(searchEdit, &QLineEdit::textChanged, this, [this](const QString &query) {
-        const QString q = query.trimmed().toLower();
-        for (int r = 0; r < ui->tableWorkouts->rowCount(); ++r) {
-            bool match = q.isEmpty();
-            for (int c = 0; c < ui->tableWorkouts->columnCount() && !match; ++c) {
-                if (auto *it = ui->tableWorkouts->item(r, c))
-                    match = it->text().toLower().contains(q);
-            }
-            ui->tableWorkouts->setRowHidden(r, !match);
-        }
+    connect(m_searchEdit, &QLineEdit::textChanged, this, &MainWindow::applyFilters);
+    connect(m_exerciseFilter, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &MainWindow::applyFilters);
+    connect(m_dateFilter, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &MainWindow::applyFilters);
+    connect(btnReset, &QPushButton::clicked, this, [this]() {
+        m_searchEdit->clear();
+        m_exerciseFilter->setCurrentIndex(0);
+        m_dateFilter->setCurrentIndex(0);
+        applyFilters();
     });
 
-    // Горячая клавиша для поиска (остальные N, D, S уже заданы в меню QMenu!)
+    // Горячая клавиша для поиска (остальные N, D, S заданы в меню QMenu!)
     auto *shortcutF = new QShortcut(QKeySequence("Ctrl+F"), this);
     shortcutF->setContext(Qt::ApplicationShortcut);
-    connect(shortcutF, &QShortcut::activated, searchEdit, [searchEdit]() {
-        searchEdit->setFocus();
-        searchEdit->selectAll();
+    connect(shortcutF, &QShortcut::activated, m_searchEdit, [this]() {
+        m_searchEdit->setFocus();
+        m_searchEdit->selectAll();
     });
-
 
     // Главное меню (QMenuBar)
     QMenu *fileMenu = menuBar()->addMenu(tr("Файл"));
@@ -453,25 +501,107 @@ static QString setsSummary(const Workout &w)
 void MainWindow::refreshTable()
 {
     QTableWidget *t = ui->tableWorkouts;
+    const bool wasSorting = t->isSortingEnabled();
+    t->setSortingEnabled(false);
     t->setRowCount(0);
 
     for (const Workout &w : m_store.items()) {
         const int r = t->rowCount();
         t->insertRow(r);
-        t->setItem(r, 0, new QTableWidgetItem(
-                             w.date.toString(QStringLiteral("dd.MM.yyyy"))));
+
+        // 0: Дата (сортируется как QDate)
+        t->setItem(r, 0, new SortableTableItem(
+                             w.date.toString(QStringLiteral("dd.MM.yyyy")),
+                             QVariant::fromValue(w.date)));
+        // 1: Упражнение (обычная строковая сортировка)
         t->setItem(r, 1, new QTableWidgetItem(w.exercise));
-        t->setItem(r, 2, new QTableWidgetItem(setsSummary(w)));
-        t->setItem(r, 3, new QTableWidgetItem(
+        // 2: Подходы (сортируется по количеству подходов)
+        t->setItem(r, 2, new SortableTableItem(
+                             setsSummary(w), w.sets.size()));
+        // 3: Макс. вес (сортируется как число double)
+        t->setItem(r, 3, new SortableTableItem(
                              w.maxWeightKg() > 0
                                  ? QStringLiteral("%1 кг").arg(w.maxWeightKg())
-                                 : QStringLiteral("-")));
-        for (int c = 0; c < t->columnCount(); ++c)
+                                 : QStringLiteral("-"),
+                             w.maxWeightKg()));
+
+        for (int c = 0; c < t->columnCount(); ++c) {
             if (QTableWidgetItem *it = t->item(r, c))
                 it->setFlags(it->flags() & ~Qt::ItemIsEditable);
+        }
     }
 
-    statusBar()->showMessage(tr("Записей: %1").arg(m_store.count()));
+    t->setSortingEnabled(wasSorting);
+    updateExerciseFilter();
+    applyFilters();
+}
+
+void MainWindow::updateExerciseFilter()
+{
+    if (!m_exerciseFilter)
+        return;
+
+    const QString prev = m_exerciseFilter->currentData().toString();
+    m_exerciseFilter->blockSignals(true);
+    m_exerciseFilter->clear();
+    m_exerciseFilter->addItem(tr("Все упражнения"), QString());
+
+    QSet<QString> uniqueEx;
+    for (const Workout &w : m_store.items())
+        uniqueEx.insert(w.exercise);
+    QStringList sorted = uniqueEx.values();
+    sorted.sort(Qt::CaseInsensitive);
+    for (const QString &ex : sorted)
+        m_exerciseFilter->addItem(ex, ex);
+
+    int idx = m_exerciseFilter->findData(prev);
+    m_exerciseFilter->setCurrentIndex(idx >= 0 ? idx : 0);
+    m_exerciseFilter->blockSignals(false);
+}
+
+void MainWindow::applyFilters()
+{
+    QTableWidget *t = ui->tableWorkouts;
+    const QString query = m_searchEdit ? m_searchEdit->text().trimmed().toLower() : QString();
+    const QString exFilter = m_exerciseFilter ? m_exerciseFilter->currentData().toString() : QString();
+    const int daysFilter = m_dateFilter ? m_dateFilter->currentData().toInt() : 0;
+    const QDate today = QDate::currentDate();
+
+    int visibleCount = 0;
+    for (int r = 0; r < t->rowCount(); ++r) {
+        bool match = true;
+
+        // 1. Фильтр по упражнению
+        if (!exFilter.isEmpty()) {
+            auto *exItem = t->item(r, 1);
+            if (!exItem || exItem->text() != exFilter)
+                match = false;
+        }
+
+        // 2. Фильтр по дате
+        if (match && daysFilter > 0) {
+            auto *dateItem = t->item(r, 0);
+            const QDate rowDate = dateItem ? dateItem->data(Qt::UserRole).toDate() : QDate();
+            if (!rowDate.isValid() || rowDate.daysTo(today) > daysFilter - 1 || rowDate > today)
+                match = false;
+        }
+
+        // 3. Текстовый поиск
+        if (match && !query.isEmpty()) {
+            bool textHit = false;
+            for (int c = 0; c < t->columnCount() && !textHit; ++c) {
+                if (auto *it = t->item(r, c))
+                    textHit = it->text().toLower().contains(query);
+            }
+            match = textHit;
+        }
+
+        t->setRowHidden(r, !match);
+        if (match)
+            ++visibleCount;
+    }
+
+    statusBar()->showMessage(tr("Показано записей: %1 из %2").arg(visibleCount).arg(t->rowCount()));
 }
 
 void MainWindow::addWorkout()
@@ -927,5 +1057,4 @@ void MainWindow::applyTheme(Theme theme)
     ui->btnDelete->setIcon(makeButtonIcon("delete", deleteIconColor));
     ui->btnExportCsv->setIcon(makeButtonIcon("csv", iconColor));
     ui->btnChart->setIcon(makeButtonIcon("chart", theme == FemaleTheme ? QColor(236, 64, 122) : QColor(0, 200, 83)));
-
 }
