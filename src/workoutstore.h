@@ -1,3 +1,14 @@
+/**
+ * @file workoutstore.h
+ * @brief Заголовочный файл хранилища данных тренировок.
+ *
+ * @class WorkoutStore
+ * Наследник QObject, реализующий CRUD-операции, хранение в локальной базе
+ * данных SQLite, резервную сериализацию в JSON, экспорт/импорт CSV
+ * и уведомление интерфейса через сигнал modelChanged().
+ */
+
+
 #ifndef WORKOUTSTORE_H
 #define WORKOUTSTORE_H
 

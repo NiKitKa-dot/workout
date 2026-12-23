@@ -322,17 +322,26 @@ MainWindow::MainWindow(QWidget *parent)
     connect(&m_store, &WorkoutStore::modelChanged, this, &MainWindow::refreshTable);
 
     // Загрузка сохранённых данных; если файла нет — демо-записи
-    if (!m_store.load(m_store.defaultFilePath()) || m_store.count() == 0) {
-        if (m_store.count() == 0) {
-            m_store.add(Workout(QDate(2026, 11, 1), QStringLiteral("Жим лёжа"),
-                                {QStringLiteral("80x8"), QStringLiteral("80x8"), QStringLiteral("80x8")}));
-            m_store.add(Workout(QDate(2026, 11, 4), QStringLiteral("Приседания"),
-                                {QStringLiteral("120x6"), QStringLiteral("120x6"), QStringLiteral("120x6"), QStringLiteral("120x6")}));
-            m_store.add(Workout(QDate(2026, 11, 7), QStringLiteral("Тяга в наклоне"),
-                                {QStringLiteral("70x10"), QStringLiteral("70x10"), QStringLiteral("70x10")}));
-            saveStore();
-        }
+    // Инициализируем базу данных SQLite (workouts.db)
+    const bool dbOk = m_store.initSqlite();
+    if (dbOk) {
+        m_store.loadFromSqlite();
     }
+
+    // Если БД пуста — пробуем мигрировать из старого JSON, иначе создаём демо-записи
+    if (m_store.count() == 0) {
+        m_store.load(m_store.defaultFilePath());
+    }
+    if (m_store.count() == 0) {
+        m_store.add(Workout(QDate(2026, 11, 1), QStringLiteral("Жим лёжа"),
+                            {QStringLiteral("80x8"), QStringLiteral("80x8"), QStringLiteral("80x8")}));
+        m_store.add(Workout(QDate(2026, 11, 4), QStringLiteral("Приседания"),
+                            {QStringLiteral("120x6"), QStringLiteral("120x6"), QStringLiteral("120x6"), QStringLiteral("120x6")}));
+        m_store.add(Workout(QDate(2026, 11, 7), QStringLiteral("Тяга в наклоне"),
+                            {QStringLiteral("70x10"), QStringLiteral("70x10"), QStringLiteral("70x10")}));
+        saveStore();
+    }
+
     refreshTable();
 }
 
@@ -471,13 +480,24 @@ void MainWindow::pulseRow(int row)
 int MainWindow::selectedRow() const
 {
     const int r = ui->tableWorkouts->currentRow();
-    return (r >= 0 && r < m_store.count()) ? r : -1;
+    if (r < 0)
+        return -1;
+    QTableWidgetItem *item = ui->tableWorkouts->item(r, 0);
+    if (!item)
+        return -1;
+    const QVariant idxVar = item->data(Qt::UserRole + 1);
+    const int idx = idxVar.isValid() ? idxVar.toInt() : r;
+    return (idx >= 0 && idx < m_store.count()) ? idx : -1;
 }
+
 
 bool MainWindow::saveStore()
 {
-    return m_store.save(m_store.defaultFilePath());
+    const bool okDb = m_store.saveToSqlite();
+    const bool okJson = m_store.save(m_store.defaultFilePath()); // резервная копия JSON
+    return okDb || okJson;
 }
+
 
 static QString setsSummary(const Workout &w)
 {
@@ -505,14 +525,19 @@ void MainWindow::refreshTable()
     t->setSortingEnabled(false);
     t->setRowCount(0);
 
-    for (const Workout &w : m_store.items()) {
+    for (int i = 0; i < m_store.count(); ++i) {
+        const Workout &w = m_store.at(i);
         const int r = t->rowCount();
         t->insertRow(r);
 
         // 0: Дата (сортируется как QDate)
-        t->setItem(r, 0, new SortableTableItem(
-                             w.date.toString(QStringLiteral("dd.MM.yyyy")),
-                             QVariant::fromValue(w.date)));
+        auto *dateItem = new SortableTableItem(
+            w.date.toString(QStringLiteral("dd.MM.yyyy")),
+            QVariant::fromValue(w.date));
+        // Сохраняем реальный индекс в m_store, чтобы сортировка не ломала редактирование/удаление
+        dateItem->setData(Qt::UserRole + 1, i);
+        t->setItem(r, 0, dateItem);
+
         // 1: Упражнение (обычная строковая сортировка)
         t->setItem(r, 1, new QTableWidgetItem(w.exercise));
         // 2: Подходы (сортируется по количеству подходов)
@@ -530,6 +555,7 @@ void MainWindow::refreshTable()
                 it->setFlags(it->flags() & ~Qt::ItemIsEditable);
         }
     }
+
 
     t->setSortingEnabled(wasSorting);
     updateExerciseFilter();

@@ -1,3 +1,13 @@
+/**
+ * @file toastnotification.h
+ * @brief Заголовочный файл всплывающих уведомлений (toast).
+ *
+ * @class ToastNotification
+ * Показывает временные информационные сообщения поверх главного окна
+ * с параллельной анимацией позиции и прозрачности.
+ */
+
+
 #ifndef TOASTNOTIFICATION_H
 #define TOASTNOTIFICATION_H
 

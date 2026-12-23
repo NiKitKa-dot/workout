@@ -1,3 +1,15 @@
+
+/**
+ * @file progresschartwidget.h
+ * @brief Заголовочный файл кастомного виджета графика прогресса.
+ *
+ * @class ProgressChartWidget
+ * Отрисовывает график максимальных рабочих весов с помощью QPainter
+ * (кривая Безье, градиент, сетка, hover-подсказка) и анимирует его
+ * появление слева направо через QVariantAnimation.
+ */
+
+
 #ifndef PROGRESSCHARTWIDGET_H
 #define PROGRESSCHARTWIDGET_H
 
