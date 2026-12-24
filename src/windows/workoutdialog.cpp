@@ -1,5 +1,5 @@
 #include "workoutdialog.h"
-
+#include <QRegularExpression>
 #include <QDateEdit>
 #include <QLineEdit>
 #include <QTextEdit>
@@ -60,14 +60,45 @@ void WorkoutDialog::setWorkout(const Workout &w)
 
 void WorkoutDialog::validateAndAccept()
 {
-    const QString ex = m_exercise->text().trimmed();
-    if (ex.isEmpty()) {
-        QMessageBox::warning(this, tr("Проверка ввода"),
-                             tr("Укажите название упражнения."));
+    const QString exercise = m_exercise->text().trimmed();
+    if (exercise.isEmpty()) {
+        QMessageBox::warning(this, tr("Ошибка ввода"),
+                             tr("Введите название упражнения."));
+        m_exercise->setFocus();
         return;
     }
+
+    const QStringList rawLines = m_sets->toPlainText().split('\n', Qt::SkipEmptyParts);
+    QStringList validSets;
+    // Формат: весxповторы (допускается точка/запятая в весе и латинская 'x' или кириллическая 'х')
+    static const QRegularExpression setRe(QStringLiteral("^\\s*\\d+([.,]\\d+)?\\s*[xх]\\s*\\d+\\s*$"),
+                                          QRegularExpression::CaseInsensitiveOption);
+
+    for (const QString &line : rawLines) {
+        const QString trimmed = line.trimmed();
+        if (trimmed.isEmpty())
+            continue;
+        if (!setRe.match(trimmed).hasMatch()) {
+            QMessageBox::warning(
+                this, tr("Некорректный формат подхода"),
+                tr("Строка «%1» не соответствует формату «весxповторы».\n"
+                   "Пример: 80x8 или 82.5x6").arg(trimmed));
+            m_sets->setFocus();
+            return;
+        }
+        validSets.append(trimmed);
+    }
+
+    if (validSets.isEmpty()) {
+        QMessageBox::warning(this, tr("Ошибка ввода"),
+                             tr("Добавьте хотя бы один подход в формате «весxповторы» (например, 80x8)."));
+        m_sets->setFocus();
+        return;
+    }
+
     accept();
 }
+
 
 Workout WorkoutDialog::workout() const
 {
